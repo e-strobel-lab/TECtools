@@ -11,6 +11,7 @@
 
 char pra1[51]            = "ttatcaaaaagagtattgactcttttacctctggcggtgataatggttgc"; //PRA1 promoter
 char pra1_sc1[41]        = "acctctggcggtgataatggttgcatggccttcgggccaa";
+char pra1_m01_to_m24[25] = "acctctggcggtgataatggttgc";
 char pra1_m25_to_m50[27] = "ttatcaaaaagagtattgactctttt";
 char c3sc1[34]           = "attcggtgctcttctcttcggccttcgggccaa";
 char vra3[27]            = "gatcgtcggactgtagaactctgaac";
