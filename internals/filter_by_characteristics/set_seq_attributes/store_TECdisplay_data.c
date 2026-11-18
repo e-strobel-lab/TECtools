@@ -53,7 +53,10 @@ void store_TECdisplay_data(sequence_attributes * sq_att, char ** tecd_data_hdr, 
     clear_trailing_spaces(*tecd_data_hdr);
     
     fields = parse_tecd_data_hdr(prsd_tecd_data_hdr, *tecd_data_hdr); //parse data header and store field names
-    find_cmp_index(*prsd_tecd_data_hdr, fields, cmp);                 //store the column index to be used for comparison
+    
+    if (cmp != NULL) {
+        find_cmp_index(*prsd_tecd_data_hdr, fields, cmp); //store the column index to be used for comparison
+    }
     
     for (i = 0, reached_eof = 0; i < seq_cnt && !reached_eof; i++) { //process all data lines
         if (get_line(line, p_tecd)) {                                //if a data line was found
