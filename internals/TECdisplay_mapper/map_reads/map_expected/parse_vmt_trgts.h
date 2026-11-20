@@ -26,6 +26,8 @@
 #include "../../../seq_utils/seq2bin_long.h"
 #include "../../../seq_utils/basemap.h"
 
+#include "../../../variant_maker/vmt_indicators.h"
+
 #include "./set_trgt.h"
 #include "./set_compact_target.h"
 #include "../../../cotrans_preprocessor/MUX_trgt_gen/set_barcoded_compact_target.h"

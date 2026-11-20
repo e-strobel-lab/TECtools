@@ -17,6 +17,7 @@
 typedef struct values_input {     //storage for file names and sample names of values files
     char nm[MAX_NAME+1];          //array to store sample name
     char fn[MAX_LINE+1];          //array to store file name
+    char * sffx;                  //pointer to input file suffix in 'fn' member
     FILE * fp;                    //pointer to values file
 } values_input;
 
@@ -49,5 +50,11 @@ typedef struct sample_values {   //storage for sample data
     //int unbnd;                 //number of reads in unbound channel
     //double frac_bnd;           //fraction of reads in bound channel
 } sample_values;
+
+typedef struct vmt_header_text {
+    char * var;                  //variant count line
+    char * wt;                   //WT sequence line
+    char * ref;                  //reference target line TODO: accommodate multiple references?
+} vmt_header_text;
 
 #endif /* TECdisplay_navigator_structs_h */

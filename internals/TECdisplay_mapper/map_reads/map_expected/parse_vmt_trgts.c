@@ -23,6 +23,8 @@
 #include "../../../seq_utils/seq2bin_long.h"
 #include "../../../seq_utils/basemap.h"
 
+#include "../../../variant_maker/vmt_indicators.h"
+
 #include "./set_trgt.h"
 #include "./set_compact_target.h"
 #include "../../../cotrans_preprocessor/MUX_trgt_gen/set_barcoded_compact_target.h"
@@ -36,6 +38,9 @@
  and wild type sequence information */
 void parse_header_lines(FILE * ifp, target_params * trg_prms, TDSPLY_fasta * wt)
 {
+    extern const char xpctd_code[10]; //variant count code      'variants:'
+    extern const char wt_code[4];     //wild type sequence code 'WT:'
+    
     int i = 0; //general purpose index
     int j = 0; //general pursose index
     
@@ -45,9 +50,6 @@ void parse_header_lines(FILE * ifp, target_params * trg_prms, TDSPLY_fasta * wt)
     char * xpctd_trgs = NULL;   //pointer to the start of expected targets count string
     char * wt_nm = NULL;        //pointer to the start of wild type sequence name
     char * wt_sq = NULL;        //pointer to the start of wild type sequence
-    
-    const char xpctd_code[10] = "variants:"; //variant count code
-    const char wt_code[4] = "WT:";           //wild type sequence code
     
     //get expected variant count from targets file line 1
     get_line(line1, ifp); //get first line of targets file, which contains expected number of targets
@@ -110,6 +112,11 @@ void parse_vmt_trgts(FILE * ifp, int trgt_ftype, int lib_struct, target * refs, 
     //TODO: double check that reversion from revcomp is all correct
     extern int debug;				           //flag to run debug mode
     
+    extern const char ref_code[5];    //reference target code      'REF:'
+    extern const char tpr_code[5];    //targets per reference code 'TPR:'
+    extern const char vbs_code[5];    //variable bases code:       'VBS:'
+    extern const char cnst_code[7];   //constants code             'const:'
+    
     int i = 0;                                 //general purpose index
     int j = 0;                                 //general purpose index
     
@@ -123,11 +130,6 @@ void parse_vmt_trgts(FILE * ifp, int trgt_ftype, int lib_struct, target * refs, 
     target * crnt_ref = NULL;                  //pointer to current reference target,
     opt_ref * crnt_ref_val = NULL;             //pointer to current reference target values
     opt_mx_trg * crnt_trg_val = NULL;          //pointer to current target values
-    
-    const char ref_code[5] = "REF:";           //reference target code
-    const char tpr_code[5] = "TPR:";           //targets per reference code
-    const char vbs_code[5] = "VBS:";           //variable bases code
-    const char cnst_code[7] = "const:";        //constants code
     
     char * tmp_ptr = NULL;                     //temporary pointer to reference name component
     char * ref_name_ptr = NULL;                //pointer to reference name in reference target id
@@ -186,6 +188,7 @@ void parse_vmt_trgts(FILE * ifp, int trgt_ftype, int lib_struct, target * refs, 
                         
                         //determine attribute type.
                         //transcripts per reference attributes are preceeded by "TPR:"
+                        //variable base sequence atributes are preceeded by "VBS:"
                         //constant indels attributes are preceeded by "const:"
                         
                         if (!memcmp(tmp_ptr, tpr_code, strlen(tpr_code)) && tmp_ptr[strlen(tpr_code)]) {
@@ -470,17 +473,20 @@ void set_ref(target * refs, opt_ref * ref_val, char * ref_id, char * ref_sq, int
 /* print_reference_debug: print debug messages for reference processing outcome */
 void print_reference_debug(target * trgt, target_params * trg_prms)
 {
+    extern const char tpr_code[5];    //targets per reference code 'TPR:'
+    extern const char cnst_code[7];   //constants code             'const:'
+    
     int i = 0; //general purpose index
     int j = 0; //general purpose index
     
     opt_ref * crnt_ref_val = (opt_ref *)trgt->opt; //dereference reference target values
     
-    printf("ref target %d\n", trg_prms->r_cnt);    //print reference target number
-    printf("%s\n", trgt->id);                      //print reference target id
-    printf("TPR:\t%d\n", crnt_ref_val->tpr);       //print transcripts per reference
+    printf("ref target %d\n", trg_prms->r_cnt);      //print reference target number
+    printf("%s\n", trgt->id);                        //print reference target id
+    printf("%s\t%d\n", tpr_code, crnt_ref_val->tpr); //print transcripts per reference
     
     if (crnt_ref_val->cnstnts != NULL) {           //if present, print constants string
-        printf("const:\t%s\n", crnt_ref_val->cnstnts);
+        printf("%s\t%s\n", cnst_code, crnt_ref_val->cnstnts);
     }
     
     for (i = 0; i < crnt_ref_val->vb_cnt; i++) {   //print variable base positions

@@ -27,6 +27,7 @@
 #define VMT_FILE 1          //targets file is a variant maker targets file
 #define FASTA_FILE 2        //targets file is a fasta file
 #define STO_FILE 3          //targets file is Stockholm format
+#define TXT_FILE 4          //file has suffix 'txt'
 
 
 #define DATA_TYPE_INIT 0 //data type initialization value
