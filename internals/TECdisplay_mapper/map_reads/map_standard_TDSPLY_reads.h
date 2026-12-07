@@ -28,6 +28,7 @@
 #include "../../seq_utils/basemap.h"
 #include "../../seq_utils/mapping_metrics.h"
 #include "./UNV/call_fastp_TDSPLY.h"
+#include "./UNV/set_anchor_pt.h"
 #include "./UNV/prcs_chnl_TDSPLY.h"
 #include "./map_expected/get_key.h"
 #include "./map_expected/parse_vmt_trgts.h"

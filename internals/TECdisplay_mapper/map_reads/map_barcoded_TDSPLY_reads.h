@@ -30,6 +30,7 @@
 #include "../../seq_utils/seq2bin_long.h"
 
 #include "./UNV/call_fastp_TDSPLY.h"
+#include "./UNV/set_anchor_pt.h"
 #include "./UNV/prcs_chnl_TDSPLY.h"
 
 #include "../../seq_utils/revcomp.h"
@@ -39,7 +40,7 @@
 #include "./map_expected/mk_output_files.h"
 #include "./map_expected/print_navigator_template.h"
 
-#include "../testdata_analysis/mk_TDSPLY_test_data.h"
+#include "../testdata_analysis/mk_BC_TDSPLY_test_data.h"
 #include "../testdata_analysis/assess_TDSPLY_test_data.h"
 
 /* prcs_barcoded_TDSPLY_reads: coordinates targets parsing, fastp processing, read mapping, and output file generation */

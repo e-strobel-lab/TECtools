@@ -27,6 +27,7 @@
 #include "../../seq_utils/seq2bin_long.h"
 
 #include "./UNV/call_fastp_TDSPLY.h"
+#include "./UNV/set_anchor_pt.h"
 #include "./UNV/prcs_chnl_TDSPLY.h"
 
 #include "../../seq_utils/revcomp.h"
@@ -37,7 +38,7 @@
 #include "./map_expected/print_navigator_template.h"
 
 #include "../testdata_analysis/mk_BC_TDSPLY_test_data.h"
-//#include "../testdata_analysis/assess_TDSPLY_test_data.h"
+#include "../testdata_analysis/assess_TDSPLY_test_data.h"
 
 #include "map_barcoded_TDSPLY_reads.h"
 
@@ -273,25 +274,23 @@ void map_barcoded_TDSPLY_reads(FILE *ifp, compact_h_node **htbl, compact_target 
     extern int debug;                      //flag to turn on debug mode
     extern testdata_MUX_vars testdata_MUX; //variables for testdata analysis - using MUX code here
     
-    //anchor variables
-    const char SC1_anchr[15] = "GGCCTTCGGGCCAA";   //structure cassette 1 sequence; anchor for finding RNA 5' end
-    int anchr_len = strlen(SC1_anchr);             //length of SC1 sequence
-    
     //general variables
     int i = 0;       //general purpose index
     int j = 0;       //general purpose index
     int proceed = 1; //flag to indicate that read processing should proceed
                 
     //read variables
-    char read[FQ_LINES][MAX_LINE+1] = {{0}};  //array for storing all four lines of fastq entry
-    char read_rc[MAX_LINE+1] = {0};           //array for storing reverse complement of read
+    char read[FQ_LINES][MAX_LINE+1] = {{0}}; //array for storing all four lines of fastq entry
+    char read_rc[MAX_LINE+1] = {0};          //array for storing reverse complement of read
+    char qscore_rev[MAX_LINE+1] = {0};       //array for storing reversed qscore string
     
     //mapping variables
     char brcd_str[MAX_BARCODE_LEN+1] = {0};    //barcode string
     char rc_brcd_str[MAX_BARCODE_LEN+1] = {0}; //reverse complement of barcode string
     
-    char * anchr_pt = NULL; //pointer to the location of the SC1 hairpin anchor sequence
-    char * end5p = NULL;    //pointer to 5' end of the RNA target sequence (after SC1 hairpin)
+    char * anchor_pt = NULL; //pointer to the location of the SC1 hairpin anchor sequence
+    char * end5p = NULL;     //pointer to 5' end of the RNA target sequence (after SC1 hairpin)
+    char * qscore5p = NULL;  //pointer to qscores starting at 5' end of native sequence
     
     compact_target * crnt_ref_trg = NULL; //pointer to reference target of mapped target
     compact_target * crnt_mpd_trg = NULL; //pointer to mapped target
@@ -319,9 +318,11 @@ void map_barcoded_TDSPLY_reads(FILE *ifp, compact_h_node **htbl, compact_target 
         }
         
         read_rc[0] = '\0';    //initialize read revcomp array to 0
+        qscore_rev[0] = '\0'; //initialize qscore reverse array to 0
         
-        anchr_pt = NULL;      //initialize anchor point pointer to NULL
+        anchor_pt = NULL;     //initialize anchor point pointer to NULL
         end5p = NULL;         //initialize 5' end pointer to NULL
+        qscore5p = NULL;      //initialize qscore5p pointer to NULL
         brcd_str[0] = '\0';   //initialize barcode string to 0
         
         crnt_ref_trg = NULL;  //initialize ref target pointer to NULL
@@ -357,12 +358,14 @@ void map_barcoded_TDSPLY_reads(FILE *ifp, compact_h_node **htbl, compact_target 
             if (crnt_ref_trg != NULL) { //if barcode mapped
                 
                 BC_val = (opt_BC *)(crnt_ref_trg->opt); //set pointer to reference target values
-                reverse_complement(read_rc, read[LINE2], REVCOMP); //revcomp read sequence
+                reverse_complement(read_rc, read[LINE2], REVCOMP);    //revcomp read sequence
+                reverse_complement(qscore_rev, read[LINE4], REVERSE); //reverse qscore string
                 
-                if ((anchr_pt = strstr(read_rc, SC1_anchr)) != NULL) {  //set SC1 anchor point
-                    
-                    end5p = anchr_pt + anchr_len; //the target RNA 5' end is the nt that follows the SC1 anchor seq
-                    
+                //search for anchor point and, if found, set pointers to 5' end start
+                //of the read (end5p) and quality score (qscore5p) strings
+                //TODO: when necessarly, can make anchor type a user-specified option
+                if ((anchor_pt = set_anchor_pt(read_rc, qscore_rev, &end5p, &qscore5p, SC1_ANCHOR)) != NULL) {
+                                        
                     //compare read sequence to target to assess whether the read is a true match
                     //the structure of this comparison considers any read that contains the target
                     //sequence as a substring that begins at index 0 to have mapped correctly, even

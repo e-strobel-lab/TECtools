@@ -25,6 +25,7 @@
 #include "../../seq_utils/basemap.h"
 #include "../../seq_utils/mapping_metrics.h"
 #include "./UNV/call_fastp_TDSPLY.h"
+#include "./UNV/set_anchor_pt.h"
 #include "./UNV/prcs_chnl_TDSPLY.h"
 #include "./map_expected/get_key.h"
 #include "./map_expected/parse_vmt_trgts.h"
@@ -312,10 +313,6 @@ int prcs_standard_TDSPLY_reads(TDSPLY_names * nm, int trgt_ftype, char * minQ, f
 void map_standard_TDSPLY_reads(FILE *ifp, void *htbl, target *refs, void *trgts, char * minQ, target_params * trg_prms, mapping_metrics * met, testdata_vars * testdata, int mode, int use_ctrg)
 {
     extern int debug;  //flag to turn on debug mode
-    
-    //anchor variables
-    const char SC1_anchr[15] = "GGCCTTCGGGCCAA";   //structure cassette 1 sequence; anchor for finding RNA 5' end
-    int anchr_len = strlen(SC1_anchr);             //length of SC1 sequence
         
     //general variables
     int i = 0;                             //general purpose index
@@ -323,16 +320,14 @@ void map_standard_TDSPLY_reads(FILE *ifp, void *htbl, target *refs, void *trgts,
     int proceed = 1;                       //flag to indicate that read processing should proceed
     
     //read variables
-    char read[FQ_LINES][MAX_LINE] = {{0}}; //array for storing all four lines of fastq entry
-    char read_rc[MAX_LINE] = {0};          //array for storing reverse complement of read
-    char qscore_rev[MAX_LINE] = {0};       //array for storing reversed qscore string
+    char read[FQ_LINES][MAX_LINE+1] = {{0}}; //array for storing all four lines of fastq entry
+    char read_rc[MAX_LINE+1] = {0};          //array for storing reverse complement of read
+    char qscore_rev[MAX_LINE+1] = {0};       //array for storing reversed qscore string
     
 	//mapping variables
-    char * anchr_pt = NULL;                //pointer to the location of the SC1 hairpin anchor sequence
-    char * end5p = NULL;                   //pointer to 5' end of the RNA target sequence (after SC1 hairpin)
-    
-    uint64_t offset = 0;                   //offset to start of end5p in read_rc, used to set qscore pointer
-    char * qscore5p = NULL;                //pointer to qscores starting at 5' end of native sequence
+    char * anchor_pt = NULL;      //pointer to the location of the anchor sequence
+    char * end5p = NULL;          //pointer to 5' end of the RNA target sequence
+    char * qscore5p = NULL;       //pointer to qscores starting at 5' end of native sequence
         
     /* testdata variables */
     char id_line[MAX_LINE] = {0}; //array to store testdata id line (fastq line 1)
@@ -360,10 +355,8 @@ void map_standard_TDSPLY_reads(FILE *ifp, void *htbl, target *refs, void *trgts,
         read_rc[0] = '\0';    //initialize read revcomp array to 0
         qscore_rev[0] = '\0'; //initialize qscore reverse array to 0
         
-        anchr_pt = NULL;      //initialize anchor point pointer to NULL
+        anchor_pt = NULL;     //initialize anchor point pointer to NULL
         end5p = NULL;         //initialize 5' end pointer to NULL
-        
-        offset = 0;           //initialize qscore start offset to 0
         qscore5p = NULL;      //initialize qscore5p pointer to NULL
                 
         id_line[0] = '\0';    //initialize testdata id line to 0
@@ -398,24 +391,10 @@ void map_standard_TDSPLY_reads(FILE *ifp, void *htbl, target *refs, void *trgts,
             reverse_complement(qscore_rev, read[LINE4], REVERSE);
             
             /* map the anchor point and set the 5' end of the target RNA */
-            //the SC1 anchor immediately precedes the start of the RNA of interest.
-            if ((anchr_pt = strstr(read_rc, SC1_anchr)) != NULL) {	//set SC1 anchor point
-                end5p = anchr_pt + anchr_len;   //the target RNA 5' end is the nt that follows the SC1 anchor sequence
-                offset = (uint64_t)(&end5p[0]) - (uint64_t)(&read_rc[0]); //determine end5p offset from read_rc[0]
-                qscore5p = &qscore_rev[offset]; //set pointer to start of target RNA qscore
-                
-                if (debug) {
-                    printf(">target RNA substring identification\n");
-                    //printf("merged read input:\n%s\n%s\n\n", read[LINE2], read[LINE4]);
-                    //printf("merged read revcomp:\n%s\n%s\n\n", read_rc, qscore_rev);
-                    printf("anchor:\t%s\n", anchr_pt);
-                    printf("5p end:\t");
-                    for (j = 0; j < anchr_len; j++) { putchar(' ');}
-                    printf("%s\n", end5p);
-                    printf("qscore:\t");
-                    for (j = 0; j < anchr_len; j++) { putchar(' ');}
-                    printf("%s\n\n", qscore5p);
-                }
+            //search for anchor point and, if found, set pointers to 5' end start
+            //of the read (end5p) and quality score (qscore5p) strings
+            //TODO: when necessarly, can make anchor type a user-specified option
+            if ((anchor_pt = set_anchor_pt(read_rc, qscore_rev, &end5p, &qscore5p, SC1_ANCHOR)) != NULL) { //set anchor
                 
                 if (use_ctrg) {
                     map_read_to_cmpct_trgt(end5p, qscore5p, (compact_h_node **)htbl, refs, (compact_target *)trgts, minQ, trg_prms, met, testdata, &read[LINE1][0], td_trg_id, td_ref_indx, crnt_mut_cd, mode);
