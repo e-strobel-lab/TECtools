@@ -49,7 +49,7 @@ int prcs_standard_TDSPLY_reads(TDSPLY_names * nm, int trgt_ftype, char * minQ, f
         abort();
     }
     
-    FILE *ifp = NULL;           //pointers for merged fastq file
+    FILE * ifp = NULL;          //pointers for merged fastq file
     FILE * fp_trgs = NULL;      //pointer for targets file
     
     int i = 0;                  //general purpose index
@@ -170,13 +170,13 @@ int prcs_standard_TDSPLY_reads(TDSPLY_names * nm, int trgt_ftype, char * minQ, f
         
         //allocate TABLE_SIZE hash table node pointers
         if ((chtbl = calloc(TABLE_SIZE, sizeof(*chtbl))) == NULL) {
-            printf("map_barcoded_TDSPLY_reads: error - hash table memory allocation failed. aborting...\n");
+            printf("map_standard_TDSPLY_reads: error - hash table memory allocation failed. aborting...\n");
             abort();
         }
         
-        //allocate BLOCK_SIZE hash table nodes
+        //allocate hash table nodes for expected targets
         if ((chn_bank.chn = calloc(trg_prms.xpctd, sizeof(*(chn_bank.chn)))) == NULL) {
-            printf("map_barcoded_TDSPLY_reads: error - hash table node memory allocation failed. aborting...\n");
+            printf("map_standard_TDSPLY_reads: error - hash table node memory allocation failed. aborting...\n");
             abort();
         }
         

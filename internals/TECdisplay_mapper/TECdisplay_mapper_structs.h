@@ -64,13 +64,14 @@ typedef struct target_params {
 
 /* names: structure containing key names used during seq read processing */
 typedef struct TDSPLY_names {
-    char file[READ_MAX][MAX_LINE];  //array to store read 1 and 2 filenames
-    char smpl[READ_MAX][MAX_LINE];  //array to store read 1 and 2 sample names
-    char mrg[MAX_LINE];             //array to store merged read sample name
-    char trgs[MAX_LINE];            //array to store targets filename
-    char trgs_prefix[MAX_LINE];     //array to store targets prefix
-    char link[MAX_LINE];            //array to store link filename
-    char out_nm[MAX_LINE];          //array to store output file name
+    char file[READ_MAX+1][MAX_LINE+1];  //array to store read 1 and 2 filenames
+    char smpl[READ_MAX+1][MAX_LINE+1];  //array to store read 1 and 2 sample names
+    char mrg[MAX_LINE+1];               //array to store merged read sample name
+    char trgs[MAX_LINE+1];              //array to store targets filename
+    char trgs_prefix[MAX_LINE+1];       //array to store targets prefix
+    char link[MAX_LINE+1];              //array to store link filename
+    char fltr[MAX_LINE+1];              //array to store filter filename
+    char out_nm[MAX_LINE+1];            //array to store output filename
 } TDSPLY_names;
 
 /* fasta: structure to store fasta entries */
@@ -81,6 +82,12 @@ typedef struct TDSPLY_fasta {
     int ex;              //flag to exclude variant
     int start_pos;       //position of first nucleotide in sequence
 } TDSPLY_fasta;
+
+/* TDSPLY_filter: structure to store filters for splitting reads in unexpected mode */
+typedef struct TDSPLY_filter {
+    char * nm;
+    char * sq;
+} TDSPLY_filter;
 
 /* testdata_vars: structure containing variable for tracking test data processing metrics */
 typedef struct testdata_vars {      //structure containing variables for testdata metrics

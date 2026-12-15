@@ -42,6 +42,13 @@ typedef struct compact_target {
     void * utl;      //pointer to utility values unrelated to mapping
 } compact_target;
 
+/* compact_target_bank: compact target bank for memory management */
+typedef struct compact_target_bank {
+    compact_target *ctrg;
+    struct compact_target_bank *nxt;
+    int count;
+} compact_target_bank; 
+
 /* compact_h_node: hash table node for compact targets */
 typedef struct compact_h_node {
     compact_target *ctrg;        //pointer to target structure
@@ -63,6 +70,7 @@ void print_bin_seq(char * ipt);
 void fprint_bin_seq(FILE * out_fp, char * ipt);
 void bin2seq(char * seq, binary_seq * bsq, int len);
 void copy_binary_seq(binary_seq * bsq1, binary_seq * bsq2);
+void extend_ctrg_bank(compact_target_bank **crrnt_ctrg_bank);
 void extend_ch_bank(compact_h_node_bank **crrnt_chn_bank);
 
 #endif /* seq2bin_long_h */

@@ -301,6 +301,20 @@ void copy_binary_seq(binary_seq * bsq1, binary_seq * bsq2)
     return;
 }
 
+/* extend_ctrg_bank: used to increase the size of the compact target hash table node bank. */
+void extend_ctrg_bank(compact_target_bank **crrnt_ctrg_bank)
+{
+    if (((*crrnt_ctrg_bank)->nxt = calloc(1, sizeof(*((*crrnt_ctrg_bank)->nxt)))) == NULL) {
+        printf("extend_ctrg_bank: error - hash table node bank memory allocation failed\n");
+        abort();
+    }
+    (*crrnt_ctrg_bank) = (*crrnt_ctrg_bank)->nxt;
+    if (((*crrnt_ctrg_bank)->ctrg = calloc(BLOCK_SIZE, sizeof(*((*crrnt_ctrg_bank)->ctrg)))) == NULL) {
+        printf("extend_ctrg_bank: error - hash table node memory allocation failed\n");
+        abort();
+    }
+}
+
 /* extend_ch_bank: used to increase the size of the compact target hash table node bank. */
 void extend_ch_bank(compact_h_node_bank **crrnt_chn_bank)
 {

@@ -33,7 +33,7 @@ int call_fastp_TDSPLY(TDSPLY_names * nm, fastp_params prms)
     const char * umi = NULL; //pointer to umi command to use
     
     //set umi command
-    if (prms.mode == TDSPLY_STD) {
+    if (prms.mode == TDSPLY_STD || prms.mode == TDSPLY_UNX) {
         umi = umi_STD;
     } else if (prms.mode == TDSPLY_BRCD) {
         umi = umi_BRCD;

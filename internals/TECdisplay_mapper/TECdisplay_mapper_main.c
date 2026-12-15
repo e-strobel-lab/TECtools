@@ -27,13 +27,14 @@
 
 #include "./map_reads/map_standard_TDSPLY_reads.h"
 #include "./map_reads/map_barcoded_TDSPLY_reads.h"
+#include "./map_reads/map_unexpected_TDSPLY_reads.h"
 
 extern int debug;            //flag to run debug mode
 extern int debug_S2B_hash;   //seq2bin_hash-specific debug flag
 
 int set_run_mode(char * mode_arg, int * run_mode, testdata_vars * testdata);
 int set_min_qscore(char * min_Qscore, char * val2set);
-int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, fastp_params fastp_prms, int trgt_ftype);
+int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set);
 
 int main(int argc, char *argv[])
 {
@@ -48,11 +49,13 @@ int main(int argc, char *argv[])
     int fq2_provided = 0;           //tracks number of read2 files provided
     int trgs_provided = 0;          //tracks number of targets files provided
     int link_provided = 0;          //tracks number of link files provided
+    int fltr_provided = 0;          //tracks number of filter files provided
     int fastp_path_provided = 0;    //tracks number of fastp paths provided
     int min_vbase_qscore_set = 0;   //tracks if min variable base qscore was set
     int min_cbase_qscore_set = 0;   //tracks if min constant base qscore was set
+    int trim_tail_set = 0;          //tracks if trim_tail was set
     
-    TDSPLY_names nm = {{{0}}};                  //file and sample names
+    TDSPLY_names nm = {{{0}}};                               //file and sample names
     fastp_params fastp_prms = {"fastp", FASTP_MODE_INIT, 0}; //parameters for fastp processing
     
     char min_qscore[2] = {0};     //array of quality score thresholds
@@ -63,6 +66,9 @@ int main(int argc, char *argv[])
     
     char * file_suffix = {0};        //pointer to file suffix
     int trgt_ftype = FILE_TYPE_INIT; //target file type
+    int trim_tail = DFLT_TRIM_TAIL;  //number of bases to trim from merged read tail
+    
+    int i = 0; //general purpose index
     
     /****** parse options using getopt_long ******/
     int c = -1;
@@ -76,19 +82,22 @@ int main(int argc, char *argv[])
             {"read2",         required_argument,  0,  'I'},  //read 2 input
             {"targets",       required_argument,  0,  't'},  //targets file input
             {"link",          required_argument,  0,  'k'},  //link file input
+            {"filters",       required_argument,  0,  'f'},  //filters for splitting data in unexpected mode
             {"standard",      no_argument,        0,  's'},  //flag that data is standard (not barcoded)
             {"barcoded",      no_argument,        0,  'b'},  //flag that data is barcoded
+            {"unexpected",    no_argument,        0,  'u'},  //flag that data is unexpected (target-less)
             {"out-name",      required_argument,  0,  'o'},  //output file name
             {"fastp-path",    required_argument,  0,  'p'},  //provide path to fastp executable
             {"qual-variable", required_argument,  0,  'v'},  //min quality for variable bases
             {"qual-constant", required_argument,  0,  'c'},  //min quality for constant bases
+            {"trim-tail",     required_argument,  0,  'n'},  //flag to trim n5 tail from reads in unexpected mode
             {"debug",         no_argument,        0,  'd'},  //turn on debug mode
             {"limit",         required_argument,  0,  'l'},  //set limit on the number of reads to process
             {"use-ctrg",      no_argument,        0,  'z'},  //force used of compact_target structs when mapping reads
             {0, 0, 0, 0}
         };
         
-        c = getopt_long(argc, argv, "m:i:I:t:k:sbo:p:v:c:dl:z", long_options, &option_index);
+        c = getopt_long(argc, argv, "m:i:I:t:k:f:sbuo:p:v:c:n:dl:z", long_options, &option_index);
         
         if (c == -1) {
             break;
@@ -136,6 +145,12 @@ int main(int argc, char *argv[])
                 link_provided++;
                 strcpy(nm.link, argv[optind-1]);
                 break;
+            
+            /* get filter file name */
+            case 'f':
+                fltr_provided++;
+                strcpy(nm.fltr, argv[optind-1]);
+                break;
                 
             /* set standard flag */
             case 's':
@@ -145,6 +160,11 @@ int main(int argc, char *argv[])
             /* set barcoded flag */
             case 'b':
                 fastp_prms.mode = TDSPLY_BRCD;
+                break;
+                
+            /* set unexpected flag */
+            case 'u':
+                fastp_prms.mode = TDSPLY_UNX;
                 break;
                 
             /* get output filename */
@@ -174,6 +194,24 @@ int main(int argc, char *argv[])
                     set_min_qscore(&min_qscore[Q_CONSTANT], argv[optind-1]);
                 } else {
                     printf("main: error - more than one minimum constant base quality score was supplied. aborting...\n");
+                    abort();
+                }
+                break;
+                
+            /* set number of bases to trim from read tail */
+            case 'n':
+                if (!trim_tail_set) {
+                    for (i = 0; argv[optind-1][i]; i++) {
+                        if (!isdigit(argv[optind-1][i])) {
+                            printf("main: error - trim-tail argument must be composed of digits. aborting...\n");
+                            abort();
+                        }
+                    }
+                    trim_tail = atoi(argv[optind-1]);
+                    trim_tail_set = 1;
+                    
+                } else {
+                    printf("main: error - trim-tail can only be set once. aborting...\n");
                     abort();
                 }
                 break;
@@ -212,17 +250,20 @@ int main(int argc, char *argv[])
     printf("min qscore for variable bases: %2d (%c)\n", min_qscore[Q_VARIABLE]-'!', min_qscore[Q_VARIABLE]);
     printf("min qscore for constant bases: %2d (%c)\n", min_qscore[Q_CONSTANT]-'!', min_qscore[Q_CONSTANT]);
         
-    check_options(run_mode, fq1_provided, fq2_provided, trgs_provided, link_provided, fastp_prms, trgt_ftype);
+    check_options(run_mode, fq1_provided, fq2_provided, trgs_provided, link_provided, fltr_provided, fastp_prms, trgt_ftype, trim_tail_set);
     
     //process and map reads
     //procedure depends on file type:
     //vmt files are the standard method and contain targets that are not barcoded
     //fasta files contain barcoded targets
-    if (trgt_ftype == VMT_FILE) { //process and map seq reads to standard targets
+    if (fastp_prms.mode == TDSPLY_STD) { //process and map seq reads to standard targets
         prcs_standard_TDSPLY_reads(&nm, trgt_ftype, min_qscore, fastp_prms, &testdata, run_mode, use_ctrg);
         
-    } else if (trgt_ftype == FASTA_FILE) { //map seq reads to barcoded targets
+    } else if (fastp_prms.mode == TDSPLY_BRCD) { //map seq reads to barcoded targets
         prcs_barcoded_TDSPLY_reads(&nm, trgt_ftype, min_qscore, fastp_prms, &testdata, run_mode);
+    
+    } else if (fastp_prms.mode == TDSPLY_UNX) { //map unexpected seq reads
+        prcs_unexpected_TDSPLY_reads(&nm, min_qscore, fastp_prms, trim_tail);
     }
 }
 
@@ -275,13 +316,26 @@ int set_min_qscore(char * min_qscore, char * val2set)
 }
 
 /* check_options: check that required inputs for sequencing read mapping were provided */
-int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, fastp_params fastp_prms, int trgt_ftype)
+int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set)
 {
     if (fastp_prms.mode == FASTP_MODE_INIT) {
         printf("TECdisplay_mapper_main: error - library type was not set. please set to standard (non-barcoded) using -s option or barcoded using -b option. aborting...\n");
         abort();
     }
     
+    //check that only one target file was provided when running standard/barcoded modes
+    if ((fastp_prms.mode == TDSPLY_STD || fastp_prms.mode == TDSPLY_BRCD) && trgs_provided != 1) {
+        printf("TECdisplay_mapper_main: error - incorrect number (%d) of targets files provided. expected one targets file. aborting...\n", trgs_provided);
+        abort();
+    }
+    
+    //check that no target file was provided when running unexpected mode
+    if (fastp_prms.mode == TDSPLY_UNX && trgs_provided != 0) {
+        printf("TECdisplay_mapper_main: error - targets file was provided when running unexpected (target-less) mode. aborting...\n");
+        abort();
+    }
+    
+    //check that correct targets file types were provided for the mode that will be run
     if (fastp_prms.mode == TDSPLY_STD && trgt_ftype != VMT_FILE) {
         printf("TECdisplay_mapper_main: error - targets for standard TECdisplay libraries must be supplied as a vmt file generated by variant_maker. aborting...\n");
         abort();
@@ -291,14 +345,27 @@ int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_pro
         abort();
     }
     
-    if (fastp_prms.mode == TDSPLY_STD && link_provided != 0) {
-        printf("TECdisplay_mapper_main: error - standard TECdisplay targets do not require a link file. aborting...\n");
+    //check that a link file was not provided when not running in barcoded target mode
+    if (fastp_prms.mode != TDSPLY_BRCD && link_provided != 0) {
+        printf("TECdisplay_mapper_main: error - a link file should only be provided when mapping barcoded TECdisplay reads. aborting...\n");
         abort();
-        
     }
     
+    //check that no more than one link file was provided
     if (fastp_prms.mode == TDSPLY_BRCD && link_provided > 1) {
         printf("TECdisplay_mapper_main: error - no more than one id link file should be provided. aborting...\n");
+        abort();
+    }
+    
+    //check that a filter file was not provided when not running in unexpected target mode
+    if (fastp_prms.mode != TDSPLY_UNX && fltr_provided != 0) {
+        printf("TECdisplay_mapper_main: error - a filter file should only be provided when mapping TECdisplay reads in unexpected mode. aborting...\n");
+        abort();
+    }
+    
+    //check that no more than one filter file was provided
+    if (fastp_prms.mode == TDSPLY_UNX && fltr_provided > 1) {
+        printf("TECdisplay_mapper_main: error - no more than one filter file should be provided. aborting...\n");
         abort();
     }
     
@@ -318,6 +385,12 @@ int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_pro
         
     } else if (run_mode == MAP_TEST_DATA) {
         
+        //check that not mapping unexpected reads
+        if (fastp_prms.mode == TDSPLY_UNX) {
+            printf("TECdisplay_mapper_main: error - run mode 'MAP_TEST_DATA' is not available when data are to be mapped in unexpected (target-less) mode. aborting...");
+            abort();
+        }
+        
         //check that no fastq files were provided
         if (fq1_provided || fq2_provided) {
             printf("TECdisplay_mapper_main: error - one or more fastq files were provided when running MAP_TEST_DATA mode. aborting...\n");
@@ -334,12 +407,18 @@ int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_pro
         printf("TECdisplay_mapper_main: unrecognized run mode. aborting...\n");
         abort();
     }
-    
-    //check that only one target file was provided
-    if (trgs_provided != 1) {
-        printf("TECdisplay_mapper_main: error - incorrect number (%d) of targets files provided\n", trgs_provided);
+
+    //check that the trim-tail option was provided when mapping reads in unexpected mode
+    if (fastp_prms.mode == TDSPLY_UNX && !trim_tail_set) {
+        printf("TECdisplay_mapper_main: error - trim-tail option was not provided when running unexpected (target-less) mode. the trim-tail option must be provided in unexpected mode. typically 5 bases (specify option '-n 5') need to be trimmed from the read tail to account for N5 at the head of read 1 (which helps with cluster identification, and is the tail of the reverse-complement of the merged read). if no bases need to be trimmed, trim-tail can be set to zero (specify option '-n 0'. values other than '5' and '0' can be provided if needed. aborting...\n");
         abort();
     }
-
+    
+    //check that trim-tail option was not set when running in a mode other than unexpected
+    if (fastp_prms.mode != TDSPLY_UNX && trim_tail_set) {
+        printf("TECdisplay_mapper_main: the trim-tail option should only be provided when running unexpected (target-less) mode. aborting...\n");
+        abort();
+    }
+    
     return 1;
 }

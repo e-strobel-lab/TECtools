@@ -22,8 +22,11 @@
 #define MAP_SEQ_READS 2      //map sequencing reads mode
 
 /* data types note - these are defined in global_defs.h */
-//TDSPLY_STD  //standard TECdisplay (without barcoding)
-//TDSPLY_BRCD //barcoded TECdisplay
+//TDSPLY_STD  //standard TECdisplay (without barcoding) data
+//TDSPLY_BRCD //barcoded TECdisplay data
+//TDSPLY_UNX  //unexpected (target-less) TECdisplay data
+
+#define DFLT_TRIM_TAIL 5
 
 /* quality score threshold indices */
 #define Q_VARIABLE 0         //index of minimum variable base quality score
