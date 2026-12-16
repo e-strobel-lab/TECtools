@@ -34,7 +34,7 @@
 #include "map_unexpected_TDSPLY_reads.h"
 
 /* prcs_unexpectd_TDSPLY_reads: coordinates targets parsing, fastp processing, read mapping, and output file gen */
-int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fastp_prms, int trim_tail)
+int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fastp_prms, int trim_tail, int cutoff)
 {
     printf("processing unexpected TECdisplay_reads...\n");
     
@@ -66,6 +66,9 @@ int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fa
             printf("prcs_unexpected_TDSPLY_reads: error - failed to allocate memory for total reads per filter tracking metrics. aborting...\n");
             abort();
         }
+    } else {
+        printf("print_UNX_output: error - no filter detected. aborting...\n");
+        abort();
     }
     /** end ofparse provided filters and allocate mem for tracking filter metrics **/
         
@@ -172,13 +175,16 @@ int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fa
         abort();
     }
     
+    //sort ctrg pointer array
+    qsort(&ctrg[0], met.uniq_seqs, sizeof(ctrg[0]), cmpfnc);
+    
     //close merged read file
     if ((fclose(ifp)) == EOF) {
         printf("prcs_unexpected_TDSPLY_reads: error - error occurred when closing merged read file. aborting...\n");
         abort();
     }
     
-    print_UNX_output(ctrg, met.uniq_seqs, fltr, fltr_cnt, &met); //print output file
+    print_UNX_output(ctrg, met.uniq_seqs, fltr, fltr_cnt, nm->out_nm, cutoff, &met); //print output file
     /********** end of process sequencing reads **********/
     
     /************ print metrics and clean up *************/
@@ -258,13 +264,13 @@ int parse_filter(TDSPLY_names * nm, TDSPLY_filter ** fltr)
             }
             
             //allocate memory for the filter name
-            if (((*fltr)[i].nm = malloc(strlen(p_nm) * sizeof(*((*fltr)[i].nm)))) == NULL) {
+            if (((*fltr)[i].nm = malloc((strlen(p_nm)+1) * sizeof(*((*fltr)[i].nm)))) == NULL) {
                 printf("parse_filter: error - failed to allocate storage for filter name. aborting...\n");
                 abort();
             }
             
             //allocate memory for the filter sequence
-            if (((*fltr)[i].sq = malloc(strlen(p_sq) * sizeof(*((*fltr)[i].sq)))) == NULL) {
+            if (((*fltr)[i].sq = malloc((strlen(p_sq)+1) * sizeof(*((*fltr)[i].sq)))) == NULL) {
                 printf("parse_filter: error - failed to allocate storage for filter sequence. aborting...\n");
                 abort();
             }
@@ -424,19 +430,44 @@ void trim_read_tail(char * read, int trim_tail, unx_read_metrics * met)
     return;
 }
 
+/* cmpfunc: simple int comparison function used to sort ctrg array. */
+int cmpfnc(const void * a, const void * b)
+{
+    compact_target * ctrg_a = (compact_target *)a;
+    compact_target * ctrg_b = (compact_target *)b;
+    
+    int cnt_a = ctrg_a->cnt;
+    int cnt_b = ctrg_b->cnt;
+    
+    return (cnt_a < cnt_b) - (cnt_a > cnt_b);
+}
+
 /* print_UNX_output: print output files from unexpected read mapping */
-void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr, int fltr_cnt, unx_read_metrics * met)
+void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr, int fltr_cnt, char * out_nm, int cutoff, unx_read_metrics * met)
 {
     int i = 0;   //general purpose index
     int j = 0;   //general purpose index
     int k = 0;   //general purpose index
     int ret = 0; //snprintf return value
+        
+    char all_dir[16]   = {"00_all_variants"};      //all variant directory name
+    char fltrd_dir[21] = {"01_filtered_variants"}; //filtered variant directory name
+    
+    mk_out_dir(all_dir);   //make directory for all variant output file
+    mk_out_dir(fltrd_dir); //make_directory for filtered variant output file
     
     //generate all variant output file
-    //TODO: update name?
-    FILE * all_ofp = NULL; //all variant output file pointer
-    if ((all_ofp = fopen("all.txt", "w")) == NULL) {
-        printf("print_UNX_output: error - failed to generate all.txt output file. aborting...\n");
+    FILE * all_ofp = NULL;             //all variant output file pointer
+    char all_ofp_nm[MAX_LINE+1] = {0}; //array for generating all variant output file name
+    
+    ret = snprintf(all_ofp_nm, MAX_LINE+1, "%s/%s_all_vars.txt", all_dir, out_nm); //generate file name
+    if (ret >= MAX_LINE+1 || ret < 0) {
+        printf("print_UNX_output: error - failed to generate all variant output file name. aborting...\n");
+        abort();
+    }
+    
+    if ((all_ofp = fopen(all_ofp_nm, "w")) == NULL) { //generate all variant output file
+        printf("print_UNX_output: error - failed to generate all variant output file. aborting...\n");
         abort();
     }
     
@@ -465,10 +496,19 @@ void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr,
             }
             
             //generate file name
-            ret = snprintf(fltr_ofp_nm, MAX_LINE+1, "%s.txt", p_nm);
+            ret = snprintf(fltr_ofp_nm, MAX_LINE+1, "%s/%s_%s.txt", fltrd_dir, out_nm, p_nm);
             if (ret >= MAX_LINE+1 || ret < 0) {
                 printf("print_UNX_output: error - failed to generate filtered output file name. aborting...\n");
                 abort();
+            }
+            
+            //store output file path for use when generating vmt file
+            if (i < fltr_cnt) { //only store output file path for filter match files, not the no match file
+                if ((fltr[i].path = malloc((strlen(fltr_ofp_nm)+1) * sizeof(*fltr[i].path))) == NULL) {
+                    printf("print_UNX_output: error - failed to allocate memory for filter output file path. aborting...\n");
+                    abort();
+                }
+                strcpy(fltr[i].path, fltr_ofp_nm);
             }
             
             //open output file
@@ -477,51 +517,42 @@ void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr,
                 abort();
             }
         }
+    } else {
+        printf("print_UNX_output: error - no filter detected. aborting...\n");
+        abort();
     }
     
     //print output files
     char seq[MAX_LINE+1] = {0}; //array for converting binary-encoded seqs to character-encoded seqs
     int fltr_mtch_fnd = 0;      //tracks number of filters that a read matches
     int multi_pass_fltr = 0;    //tracks number of reads that match more than one filter
-    
-    int cutoff = 10; //TODO: make this an option/function argument
-    
+        
     for (i = 0; i < ctrg_cnt; i++) { //for every compact target
         
-        bin2seq(seq, &ctrg[i].bsq, MAX_LINE+1); //convert binary-encoded seq to char-encoded seq
+        bin2seq(seq, &ctrg[i].bsq, MAX_LINE+1);         //convert binary-encoded seq to char-encoded seq
+        fprintf(all_ofp, "%d\t%s\n", ctrg[i].cnt, seq); //print variant to all variants output file
         
-        if (ctrg[i].cnt > cutoff) { //if count exceeds cutoff, print to all seqs file
-            fprintf(all_ofp, "%d\t%s\n", ctrg[i].cnt, seq);
+        fltr_mtch_fnd = 0; //zero filter match counter
+        
+        for (j = 0; j < fltr_cnt; j++) {         //for each filter
+            if (test_filter(seq, fltr[j].sq)) {  //if seq is concordant with filter
+                if (met->fltr_uniq[j]++ < cutoff) { //test cutoff, increment uniq seqs associated with filter
+                    fprintf(fltr_ofp[j], "%d\t%s\n", ctrg[i].cnt, seq); //print variant to current filter out file
+                    fltr[j].cnt++; //track number of variants printed to current filter out file
+                }
+                met->fltr_tot[j] += ctrg[i].cnt; //increment total number of reads concordant with current filter
+                fltr_mtch_fnd++;                 //increment number of filters that current seq matches
+            }
         }
         
-        if (fltr_cnt) { //if filters were provided
-            
-            fltr_mtch_fnd = 0; //zero filter match counter
-            
-            for (j = 0; j < fltr_cnt; j++) {         //for each filter
-                if (test_filter(seq, fltr[j].sq)) {  //if seq is concordant with filter
-                    if (ctrg[i].cnt > cutoff) {      //and count exceeds cutoff, print var to filtered var file
-                        fprintf(fltr_ofp[j], "%d\t%s\n", ctrg[i].cnt, seq);
-                    }
-                    
-                    met->fltr_uniq[j]++;             //increment number of uniq seqs concordant with current filter
-                    met->fltr_tot[j] += ctrg[i].cnt; //increment total number of reads concordant with current filter
-                    fltr_mtch_fnd++;                 //increment number of filters that current seq matches
-                }
+        if (!fltr_mtch_fnd) { //if current sequence does not match any filters
+            if (met->fltr_uniq[fltr_cnt]++ < cutoff) { //test cutoff, increment uniq seqs not associated with any filter
+                fprintf(fltr_ofp[fltr_cnt], "%d\t%s\n", ctrg[i].cnt, seq); //print variant to no filter match out file
             }
-            
-            if (!fltr_mtch_fnd) { //if current sequence does not match any filters
-                
-                if (ctrg[i].cnt > cutoff) { //if count exceeds cutoff, print to no filter matches var file
-                    fprintf(fltr_ofp[fltr_cnt], "%d\t%s\n", ctrg[i].cnt, seq);
-                }
-                
-                met->fltr_uniq[fltr_cnt]++;             //increment number of uniq seqs with no filter matches
-                met->fltr_tot[fltr_cnt] += ctrg[i].cnt; //increment total number of reads with no filter matches
-            
-            } else if (fltr_mtch_fnd > 1) { //if seq matches more than one filter
-                multi_pass_fltr++;          //increment number of reads with more than one filter match
-            }
+            met->fltr_tot[fltr_cnt] += ctrg[i].cnt; //increment total number of reads with no filter matches
+        
+        } else if (fltr_mtch_fnd > 1) { //if seq matches more than one filter
+            multi_pass_fltr++;          //increment number of reads with more than one filter match
         }
     }
     
@@ -567,26 +598,71 @@ int test_filter(char * seq, char * fltr)
     return pass; //return pass status
 }
 
-/* print_UNX_metrix: print unexpected read processing metrics file */
+/* print_UNX_metrics: print unexpected read processing metrics file */
 void print_UNX_metrics(unx_read_metrics * met, TDSPLY_filter * fltr, int fltr_cnt)
 {
-    int i = 0; //general purpose index
-    
-    printf("\n\n reads processed: %10d\n", met->reads_processed); //print number of reads processed
-    printf("unique sequences: %10d\n\n", met->uniq_seqs);         //print number of unique sequences detected
-    
-    if (fltr_cnt) { //if one or more filters were applied
-        
-        printf("%d filters were applied\n", fltr_cnt); //print the number of filters that were applied
-        
-        //print the unique and total read counts for each filter and for reads that did not match a filter
-        for (i = 0; i < fltr_cnt; i++) {
-            printf("   %s\t%10d\t%10d\n", fltr[i].nm, met->fltr_uniq[i], met->fltr_tot[i]);
-        }
-        printf("   other\t%10d\t%10d\n", met->fltr_uniq[fltr_cnt], met->fltr_tot[i]);
+    int i = 0;                      //general purpose index
+    int ret = 0;                    //snprintf return value
+    char out_str[MAX_LINE+1] = {0}; //output string
+    FILE * ofp = NULL;              //output file pointer
+
+    //open processing metrics output file
+    if ((ofp = fopen("processing_metrics.txt", "w")) == NULL) {
+        printf("print_UNX_metrics: error - failed to generate processing metrics file. aborting...\n");
+        abort();
     }
     
     printf("\n\n");
+    
+    //print number of reads processed
+    ret = snprintf(out_str, MAX_LINE+1, "reads processed:  %10d\n", met->reads_processed);
+    if (ret >= MAX_LINE+1 || ret < 0) {
+        printf("print_UNX_metrics: error - error when generating processing metrics file line. aborting...\n");
+        abort();
+    }
+    printf2_scrn_n_fl(ofp, out_str);
+    
+    //print number of unique sequences detected
+    ret = snprintf(out_str, MAX_LINE+1, "unique sequences: %10d\n\n", met->uniq_seqs);
+    if (ret >= MAX_LINE+1 || ret < 0) {
+        printf("print_UNX_metrics: error - error when generating processing metrics file line. aborting...\n");
+        abort();
+    }
+    printf2_scrn_n_fl(ofp, out_str);
+    
+    //print the number of filters that were applied
+    snprintf(out_str, MAX_LINE+1, "%d filters were applied\n", fltr_cnt);
+    if (ret >= MAX_LINE+1 || ret < 0) {
+        printf("print_UNX_metrics: error - error when generating processing metrics file line. aborting...\n");
+        abort();
+    }
+    printf2_scrn_n_fl(ofp, out_str);
+    
+    //print the unique and total read counts for each filter
+    for (i = 0; i < fltr_cnt; i++) {
+        ret = snprintf(out_str, MAX_LINE+1, "   %s\t%10d\t%10d\n", fltr[i].nm, met->fltr_uniq[i], met->fltr_tot[i]);
+        if (ret >= MAX_LINE+1 || ret < 0) {
+            printf("print_UNX_metrics: error - error when generating processing metrics file line. aborting...\n");
+            abort();
+        }
+        printf2_scrn_n_fl(ofp, out_str);
+    }
+    
+    //print the unique and total read counts for sequences that did not match any filter
+    snprintf(out_str, MAX_LINE+1, "   other\t%10d\t%10d\n", met->fltr_uniq[fltr_cnt], met->fltr_tot[i]);
+    if (ret >= MAX_LINE+1 || ret < 0) {
+        printf("print_UNX_metrics: error - error when generating processing metrics file line. aborting...\n");
+        abort();
+    }
+    printf2_scrn_n_fl(ofp, out_str);
+
+    printf("\n\n");
+    
+    //close processing metrics output file
+    if (fclose(ofp) == EOF) {
+        printf("print_UNX_metrics: error - failed to close processing metrics file. aborting...\n");
+        abort();
+    }
     
     return;
 }

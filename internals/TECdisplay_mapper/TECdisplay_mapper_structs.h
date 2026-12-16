@@ -87,6 +87,8 @@ typedef struct TDSPLY_fasta {
 typedef struct TDSPLY_filter {
     char * nm;
     char * sq;
+    char * path;
+    int cnt;
 } TDSPLY_filter;
 
 /* testdata_vars: structure containing variable for tracking test data processing metrics */

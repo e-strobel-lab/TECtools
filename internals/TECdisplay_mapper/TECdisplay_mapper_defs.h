@@ -27,6 +27,7 @@
 //TDSPLY_UNX  //unexpected (target-less) TECdisplay data
 
 #define DFLT_TRIM_TAIL 5
+#define DFLT_CUTOFF 10000
 
 /* quality score threshold indices */
 #define Q_VARIABLE 0         //index of minimum variable base quality score

@@ -44,7 +44,7 @@ typedef struct unx_read_metrics {
 } unx_read_metrics;
 
 /* prcs_unexpectd_TDSPLY_reads: coordinates targets parsing, fastp processing, read mapping, and output file gen */
-int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fastp_prms, int trim_tail);
+int prcs_unexpected_TDSPLY_reads(TDSPLY_names * nm, char * minQ, fastp_params fastp_prms, int trim_tail, int cutoff);
 
 /* parse_filter: parse filter file and store filters in TDSPLY_filter struct */
 //TODO: consider checking for filter redundancy?
@@ -58,11 +58,14 @@ the head of read 1, which is the tail of the reverse-complement of the merged re
 void trim_read_tail(char * read, int trim_tail, unx_read_metrics * met);
 
 /* print_UNX_output: print output files from unexpected read mapping */
-void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr, int fltr_cnt, unx_read_metrics * met);
+void print_UNX_output(compact_target * ctrg, int ctrg_cnt, TDSPLY_filter * fltr, int fltr_cnt, char * out_nm, int cutoff, unx_read_metrics * met);
 
 /* test_filter: test whether read sequence is concordant with a filter sequence
  that contains degenerate bases */
 int test_filter(char * seq, char * fltr);
+
+/* cmpfunc: simple int comparison function used to sort ctrg array. */
+int cmpfnc(const void * a, const void * b);
 
 /* print_UNX_metrix: print unexpected read processing metrics file */
 void print_UNX_metrics(unx_read_metrics * met, TDSPLY_filter * fltr, int fltr_cnt);

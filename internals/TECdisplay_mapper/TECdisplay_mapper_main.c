@@ -34,7 +34,7 @@ extern int debug_S2B_hash;   //seq2bin_hash-specific debug flag
 
 int set_run_mode(char * mode_arg, int * run_mode, testdata_vars * testdata);
 int set_min_qscore(char * min_Qscore, char * val2set);
-int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set);
+int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set, TDSPLY_names * nm);
 
 int main(int argc, char *argv[])
 {
@@ -54,6 +54,7 @@ int main(int argc, char *argv[])
     int min_vbase_qscore_set = 0;   //tracks if min variable base qscore was set
     int min_cbase_qscore_set = 0;   //tracks if min constant base qscore was set
     int trim_tail_set = 0;          //tracks if trim_tail was set
+    int cutoff_provided = 0;        //tracks number of cutoffs provided
     
     TDSPLY_names nm = {{{0}}};                               //file and sample names
     fastp_params fastp_prms = {"fastp", FASTP_MODE_INIT, 0}; //parameters for fastp processing
@@ -67,6 +68,7 @@ int main(int argc, char *argv[])
     char * file_suffix = {0};        //pointer to file suffix
     int trgt_ftype = FILE_TYPE_INIT; //target file type
     int trim_tail = DFLT_TRIM_TAIL;  //number of bases to trim from merged read tail
+    int cutoff = DFLT_CUTOFF;        //number of variants to print to filtered variant files
     
     int i = 0; //general purpose index
     
@@ -91,13 +93,14 @@ int main(int argc, char *argv[])
             {"qual-variable", required_argument,  0,  'v'},  //min quality for variable bases
             {"qual-constant", required_argument,  0,  'c'},  //min quality for constant bases
             {"trim-tail",     required_argument,  0,  'n'},  //flag to trim n5 tail from reads in unexpected mode
+            {"cutoff",        required_argument,  0,  'x'},  //max vars to print to filtered out file in unexpected mode
             {"debug",         no_argument,        0,  'd'},  //turn on debug mode
             {"limit",         required_argument,  0,  'l'},  //set limit on the number of reads to process
             {"use-ctrg",      no_argument,        0,  'z'},  //force used of compact_target structs when mapping reads
             {0, 0, 0, 0}
         };
         
-        c = getopt_long(argc, argv, "m:i:I:t:k:f:sbuo:p:v:c:n:dl:z", long_options, &option_index);
+        c = getopt_long(argc, argv, "m:i:I:t:k:f:sbuo:p:v:c:n:x:dl:z", long_options, &option_index);
         
         if (c == -1) {
             break;
@@ -215,6 +218,23 @@ int main(int argc, char *argv[])
                     abort();
                 }
                 break;
+            
+            /* set cutoff for printing variants to filtered output file */
+            case 'x':
+                if (!cutoff_provided) {
+                    for (i = 0; argv[optind-1][i]; i++) {
+                        if (!isdigit(argv[optind-1][i])) {
+                            printf("main: error - cutoff argument must be composed of digits. aborting...\n");
+                            abort();
+                        }
+                    }
+                    cutoff = atoi(argv[optind-1]);
+                    cutoff_provided = 1;
+                } else {
+                    printf("main: error - cutoff can only be set once. aborting...\n");
+                    abort();
+                }
+                break;
                 
             /* turn on debug mode */
             case 'd':
@@ -250,7 +270,7 @@ int main(int argc, char *argv[])
     printf("min qscore for variable bases: %2d (%c)\n", min_qscore[Q_VARIABLE]-'!', min_qscore[Q_VARIABLE]);
     printf("min qscore for constant bases: %2d (%c)\n", min_qscore[Q_CONSTANT]-'!', min_qscore[Q_CONSTANT]);
         
-    check_options(run_mode, fq1_provided, fq2_provided, trgs_provided, link_provided, fltr_provided, fastp_prms, trgt_ftype, trim_tail_set);
+    check_options(run_mode, fq1_provided, fq2_provided, trgs_provided, link_provided, fltr_provided, fastp_prms, trgt_ftype, trim_tail_set, &nm);
     
     //process and map reads
     //procedure depends on file type:
@@ -263,7 +283,7 @@ int main(int argc, char *argv[])
         prcs_barcoded_TDSPLY_reads(&nm, trgt_ftype, min_qscore, fastp_prms, &testdata, run_mode);
     
     } else if (fastp_prms.mode == TDSPLY_UNX) { //map unexpected seq reads
-        prcs_unexpected_TDSPLY_reads(&nm, min_qscore, fastp_prms, trim_tail);
+        prcs_unexpected_TDSPLY_reads(&nm, min_qscore, fastp_prms, trim_tail, cutoff);
     }
 }
 
@@ -316,7 +336,7 @@ int set_min_qscore(char * min_qscore, char * val2set)
 }
 
 /* check_options: check that required inputs for sequencing read mapping were provided */
-int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set)
+int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_provided, int link_provided, int fltr_provided, fastp_params fastp_prms, int trgt_ftype, int trim_tail_set, TDSPLY_names * nm)
 {
     if (fastp_prms.mode == FASTP_MODE_INIT) {
         printf("TECdisplay_mapper_main: error - library type was not set. please set to standard (non-barcoded) using -s option or barcoded using -b option. aborting...\n");
@@ -363,9 +383,9 @@ int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_pro
         abort();
     }
     
-    //check that no more than one filter file was provided
-    if (fastp_prms.mode == TDSPLY_UNX && fltr_provided > 1) {
-        printf("TECdisplay_mapper_main: error - no more than one filter file should be provided. aborting...\n");
+    //check that a single filter file was provided when running in unexpected target mode
+    if (fastp_prms.mode == TDSPLY_UNX && fltr_provided != 1) {
+        printf("TECdisplay_mapper_main: error - a single filter file containing at least one filter must be provided when running in unexpected (target-less) mode. the filter file should contain the names and sequence templates of any variant libraries that were used to perform the experiment that generated the data being analyzed. these filters enable variants that are exact matches to the sequence templates to be printed to separate files (in addition to a files that contains all variants and variants that do not match any filter). aborting...\n");
         abort();
     }
     
@@ -417,6 +437,12 @@ int check_options(int run_mode, int fq1_provided, int fq2_provided, int trgs_pro
     //check that trim-tail option was not set when running in a mode other than unexpected
     if (fastp_prms.mode != TDSPLY_UNX && trim_tail_set) {
         printf("TECdisplay_mapper_main: the trim-tail option should only be provided when running unexpected (target-less) mode. aborting...\n");
+        abort();
+    }
+    
+    //check that output file name prefix was provided
+    if (!nm->out_nm[0]) {
+        printf("TECdisplay_mapper_main: an output file name prefix must be provided. aborting...\n");
         abort();
     }
     
